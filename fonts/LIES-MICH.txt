@@ -1,0 +1,8 @@
+Schriften im Paket (damit die App auch ohne Netz richtig aussieht), geladen am 27.11.2026 von Google Fonts (fonts.gstatic.com):
+
+- Lexend (Überschriften), variable Schrift, Schnitte 400 bis 600: lexend-latin.woff2, lexend-latin-ext.woff2
+- Source Sans 3 (Text), variable Schrift, Schnitte 400 bis 600: sourcesans3-latin.woff2, sourcesans3-latin-ext.woff2
+
+Beide Schriften stehen unter der SIL Open Font License 1.1 (frei nutzbar, auch im eigenen Paket).
+„latin-ext“ braucht es für die rumänischen Buchstaben in den Namen (ț, ș, ă).
+quelle.css ist die Antwort von Google Fonts mit den Adressen und Zeichenbereichen, nur zum Nachsehen.
