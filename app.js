@@ -14,6 +14,7 @@ var EPS = {
   test: "https://script.google.com/macros/s/AKfycbxY7Otv8aduO8SyULy5SAcxsrWd5kuetX8wKVdYde4psC_k6OuF3TUP_S1YZRHZumWcSw/exec"
 };
 var CLAUDE_URL = "https://claude.ai/new"; // öffnet am Handy die Claude-App (am Gerät prüfen)
+var CLAUDE_CODE_URL = "claude://code/new"; // öffnet am Rechner einen neuen Chat im Code-Tab der Claude-App (30.11.2026)
 // Rest-Punkt R5, 27.11.2026 (Rest zu Fund 03): Zeitgrenze für jede Anfrage an den Server, in Millisekunden. Mit Foto im Körper dauert das Hochladen länger.
 // Beide Werte stehen hier oben, damit der lokale Test sie verkürzen kann (siehe post()).
 var ZEIT_ANFRAGE = 60000, ZEIT_FOTO = 240000;
@@ -30,6 +31,7 @@ function hhmm(ms) { var d = new Date(ms); return pad(d.getHours()) + ":" + pad(d
 
 var STANDALONE = (window.navigator.standalone === true) || !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches);
 var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent || "");
+var HANDY = IOS || /Android|Mobile/i.test(navigator.userAgent || ""); // am Handy gibt es keinen Code-Tab der Claude-App
 var token = null, ENDPOINT = "https://vorschau.invalid/", netzAus = false; // netzAus: nur in der Vorschau, zum Ausprobieren ohne Netz
 var wer = "pati", bereich = "tag", offen = {}, warte = {}, online = true, geladenUm = 0, laedt = false, zustand = "";
 var sichten = window.__AP_START__ || {};
@@ -669,11 +671,40 @@ function kopiere(text, ok) {
   var zeigen = function () { frage("Zum Kopieren markieren", text, "Schließen", function () {}); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast(ok); }, zeigen); else zeigen();
 }
-function sprechen() { if (window.__AP_SPRECHEN__) return window.__AP_SPRECHEN__(); oeffnen(CLAUDE_URL, "claude"); }
+/* Florin 30.11.2026: „Mit Claudia sprechen“ soll am Rechner einen Chat im Code-Tab der Claude-App öffnen, in dem der Punkt schon drinsteht (vorher: leerer Chat in Chrome).
+   Am Rechner: claude://code/new?q=… (Hilfe-Artikel 14729294 von Claude und Programmtext der App 6.28899.6: q füllt das Eingabefeld, gesendet wird erst mit Enter).
+   Am Handy gibt es keinen Code-Tab: dort claude.ai/new?q=… (öffnet die Claude-App). Der ganze Text liegt zusätzlich in der Zwischenablage, falls ein Gerät ihn nicht übernimmt.
+   Die Adresse baut nur die App selbst; der Text ist kodiert und gekürzt, damit die Adresse unter 1.900 Zeichen bleibt (lange Adressen lehnt die Claude-App ab). */
+function claudeAdresse(t) {
+  var basis = HANDY ? CLAUDE_URL : CLAUDE_CODE_URL; if (!t) return basis;
+  var q = String(t), grenze = 1900 - basis.length - 3;
+  if (encodeURIComponent(q).length > grenze) { while (q.length > 40 && encodeURIComponent(q + " …").length > grenze) q = q.slice(0, -40); q += " …"; }
+  return basis + "?q=" + encodeURIComponent(q);
+}
+function claudeAuf(t) {
+  var url = claudeAdresse(t);
+  if (window.__AP_OEFFNEN__) return window.__AP_OEFFNEN__(url, "claude");
+  if (HANDY) return oeffnen(url, "claude");
+  location.href = url; // eigenes Protokoll: Die Seite bleibt stehen, Chrome fragt beim ersten Mal „Claude öffnen?“
+  toast(t ? "Der Punkt steht im neuen Chat der Claude-App. Öffnet sie sich nicht: Der Text ist kopiert, in Claude einfügen." : "Die Claude-App öffnet einen neuen Chat.", 7000);
+}
+function sprechen() { if (window.__AP_SPRECHEN__) return window.__AP_SPRECHEN__(); claudeAuf(""); }
+function claudiaText(o) {
+  var s = sichten[wer], b = s && (s.bereiche || []).filter(function (x) { return x.id === bereich; })[0], z = [];
+  z.push("Hallo Claudia, hier ist " + (s ? s.name : "") + ". Ich will mit dir über diesen Punkt aus meinem Arbeitsplatz sprechen" + (b && b.titel ? " (Bereich „" + b.titel + "“)" : "") + ":");
+  z.push(""); z.push(String(o.titel || ""));
+  if (o.unter) z.push(String(o.unter));
+  (o.angaben || []).forEach(function (a) { if (a && a.length > 1 && a[1] !== "" && a[1] != null) z.push(a[0] + ": " + a[1]); });
+  if (o.text) z.push(String(o.text));
+  if (o.hinweis) z.push("Hinweis: " + o.hinweis);
+  var fuss = [o.stand ? "Stand: " + o.stand : "", o.seit ? "seit " + o.seit : "", o.quelle ? "Quelle: " + o.quelle : ""].filter(Boolean).join(" · "); if (fuss) z.push(fuss);
+  z.push(""); z.push("Lies bitte zuerst nach, was du dazu findest, und sag mir kurz den Stand. Dann besprechen wir es.");
+  return z.join("\n");
+}
 function zuClaudia(o) {
-  var s = sichten[wer], t = "Hallo Claudia, hier ist " + (s ? s.name : "") + ". Zu diesem Punkt aus meinem Arbeitsplatz:\n" + o.titel + (o.unter ? "\n" + o.unter : "") + (o.text ? "\n" + o.text : "");
+  var t = claudiaText(o), auf = function () { claudeAuf(t); };
   if (window.__AP_SPRECHEN__) return window.__AP_SPRECHEN__(t);
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast("Punkt kopiert. In Claude einfügen oder einfach sprechen."); setTimeout(sprechen, 600); }, sprechen); else sprechen();
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(auf, auf); else auf();
 }
 
 /* ---------- Dialoge ---------- */
