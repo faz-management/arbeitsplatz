@@ -362,7 +362,7 @@ function innen(o, w) {
   if (o.rueckText) h += '<p class="hinweis" style="white-space:pre-wrap">' + esc(o.rueckText) + "</p>";
   if (o.angaben && o.angaben.length) h += '<dl class="angaben">' + o.angaben.map(function (a) { return "<dt>" + esc(a[0]) + "</dt><dd>" + esc(a[1]) + "</dd>"; }).join("") + "</dl>";
   if (o.verlauf && o.verlauf.length) h += '<ul class="chat">' + o.verlauf.map(function (v) { return '<li class="' + (v.ich ? "ich" : "du") + '"><small>' + esc(v.ich ? "Du" : v.wer) + ", " + esc(v.zeit) + " Uhr" + (v.zu ? " · zu: " + esc(v.zu) : "") + "</small>" + esc(v.text) + "</li>"; }).join("") + "</ul>";
-  else if (o.chat) h += '<p class="satz klein">Noch keine Nachricht. Schreib die erste.</p>';
+  else if (o.chat) h += '<p class="satz klein">Keine offene Nachricht.</p>';
   if (o.mail) h += '<p class="fl2">Die Mail</p><div class="wortlaut">' + esc(o.mail) + "</div>";
   if (o.vorgeschichte && o.vorgeschichte.length) h += '<p class="fl2">Vorgeschichte</p><ul class="vg">' + o.vorgeschichte.map(function (v) { return "<li><span>" + esc(v[0]) + "</span>" + esc(v[1]) + "</li>"; }).join("") + "</ul>";
   if (o.text) h += (o.mail ? '<p class="fl2">Vorschlag für die Antwort</p>' : "") + '<div class="wortlaut">' + esc(o.text) + "</div>";
