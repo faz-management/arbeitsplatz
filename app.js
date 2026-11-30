@@ -699,7 +699,48 @@ function claudeAuf(t) {
   location.href = url; // eigenes Protokoll: Die Seite bleibt stehen, Chrome fragt beim ersten Mal „Claude öffnen?“
   toast(t ? "Der Punkt steht im neuen Chat der Claude-App. Öffnet sie sich nicht: Der Text ist kopiert, in Claude einfügen." : "Die Claude-App öffnet einen neuen Chat.", 7000);
 }
-function sprechen() { if (window.__AP_SPRECHEN__) return window.__AP_SPRECHEN__(); claudeAuf(""); }
+/* Florin 30.11.2026 („Beides“): Beim Chef führt „Mit Claudia sprechen“ in den Generalchat, nicht mehr in einen neuen Chat (er schreibt nur noch dort).
+   Am Rechner: Der Generalchat öffnet sich (claude://code/continue?session=<Chat-ID>, im Programmtext der Claude-App 6.28899.6 nachgelesen). Einen Text kann die App dort nicht
+   ins Eingabefeld legen, er liegt in der Zwischenablage (Strg+V). Die Chat-ID trägt jeder Generalchat beim Server ein, je Rechner eine (s.claudia.chats).
+   Am Handy, oder wenn kein Generalchat eingetragen ist: Der Punkt geht mit einem Satz über den Server (apBesprechen), Claudias Lauf legt ihn in den Generalchat.
+   Pati und Petri haben eigene Konten: bei ihnen wie bisher ein neuer Chat in ihrer eigenen Claude-App. */
+function generalchats() { // null: nicht der Chef
+  var s = sichten[wer], c = s && s.rolle === "chef" && s.claudia; if (!c) return null;
+  return (Array.isArray(c.chats) ? c.chats : []).filter(function (x) { return x && /^local_[0-9a-f-]{36}$/.test(String(x.id || "")); });
+}
+function generalchatAuf(chat, t) {
+  var url = "claude://code/continue?session=" + encodeURIComponent(chat.id);
+  var auf = function () {
+    if (window.__AP_OEFFNEN__) return window.__AP_OEFFNEN__(url, "claude");
+    location.href = url; // eigenes Protokoll: Die Seite bleibt stehen
+    toast(t ? "Der Generalchat öffnet sich. Der Punkt ist kopiert: dort mit Strg+V einfügen und Enter drücken." : "Der Generalchat öffnet sich.", 8000);
+  };
+  if (t && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(auf, auf); else auf();
+}
+/* Der Generalchat ist an jedem Rechner ein anderer, und die Seite weiß nicht, an welchem Rechner sie läuft. Deshalb fragt sie je Gerät einmal und merkt sich die Antwort.
+   „Anderes Gerät“ heißt: Hier läuft kein eingetragener Generalchat, also über den Server. Kommt ein Rechner dazu oder fällt einer weg, fragt sie neu. */
+function rechnerWahl(chats, fn, sonst) {
+  var bekannt = chats.map(function (x) { return x.r; }).join("|"), merk = null; try { merk = JSON.parse(ls("ap_rechner") || "null"); } catch (e) {}
+  if (merk && merk.bekannt === bekannt) { if (merk.r === "-") return sonst(); var hit = chats.filter(function (x) { return x.r === merk.r; })[0]; if (hit) return fn(hit); }
+  dlg("<h3>An welchem Rechner bist du?</h3>" + '<p class="dl">Der Generalchat ist an jedem Rechner ein anderer. Die App merkt sich deine Wahl für dieses Gerät.</p><div class="wahl unter">' +
+    chats.map(function (x, i) { return '<button type="button" data-rw="' + i + '">' + esc(x.r) + "</button>"; }).join("") + '<button type="button" data-rw="-">Anderes Gerät</button></div><div class="reihe"><button type="button" class="kn" id="dNein">Abbrechen</button></div>');
+  $("dNein").onclick = zu;
+  Array.prototype.forEach.call($("dlgBox").querySelectorAll("[data-rw]"), function (b) { b.onclick = function () {
+    var k = b.getAttribute("data-rw"), c = k === "-" ? null : chats[Number(k)]; zu(); ls("ap_rechner", JSON.stringify({ r: c ? c.r : "-", bekannt: bekannt }));
+    if (c) fn(c); else sonst();
+  }; });
+}
+function ueberServer(o) {
+  var t = o ? claudiaText(o) : "";
+  eingabe(o ? "Mit Claudia besprechen" : "Nachricht an Claudia", (o ? "„" + o.titel + "“ geht mit deinem Satz" : "Dein Satz geht") + " in den Generalchat. Claudia holt ihn beim nächsten Lauf ab, das dauert bis zu 15 Minuten.", "",
+    function (satz) { sende({ action: "apBesprechen", pid: o ? o.id : "", titel: o ? o.titel : "", text: t, satz: satz }); }, "An Claudia");
+}
+function sprechen() {
+  if (window.__AP_SPRECHEN__) return window.__AP_SPRECHEN__();
+  var gc = generalchats(); if (gc === null) return claudeAuf("");
+  if (HANDY || !gc.length) return ueberServer(null);
+  rechnerWahl(gc, function (c) { generalchatAuf(c, ""); }, function () { ueberServer(null); });
+}
 function claudiaText(o) {
   var s = sichten[wer], b = s && (s.bereiche || []).filter(function (x) { return x.id === bereich; })[0], z = [];
   z.push("Hallo Claudia, hier ist " + (s ? s.name : "") + ". Ich will mit dir über diesen Punkt aus meinem Arbeitsplatz sprechen" + (b && b.titel ? " (Bereich „" + b.titel + "“)" : "") + ":");
@@ -715,6 +756,8 @@ function claudiaText(o) {
 function zuClaudia(o) {
   var t = claudiaText(o), auf = function () { claudeAuf(t); };
   if (window.__AP_SPRECHEN__) return window.__AP_SPRECHEN__(t);
+  var gc = generalchats();
+  if (gc !== null) { if (HANDY || !gc.length) return ueberServer(o); return rechnerWahl(gc, function (c) { generalchatAuf(c, t); }, function () { ueberServer(o); }); }
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(auf, auf); else auf();
 }
 

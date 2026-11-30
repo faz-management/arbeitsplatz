@@ -5,8 +5,8 @@
    - Mitteilungen aufs Handy: Der Empfang ist vorbereitet (push). Gesendet wird erst, wenn ein Lauf auf dem Server das übernimmt.
    Eigener Speichername „ap-…“: Die Monteur-App löscht beim Update nur „faz-…“, Petris App nur „petri-…“.
    Bei jeder Änderung an app.js: ?v= in index.html hochzählen und hier CACHE und HUELLE mitziehen. */
-var CACHE = "ap-v5", PLAENE = "ap-plaene";
-var HUELLE = ["./", "index.html", "app.js?v=5", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png",
+var CACHE = "ap-v6", PLAENE = "ap-plaene";
+var HUELLE = ["./", "index.html", "app.js?v=6", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png",
   "fonts/lexend-latin.woff2", "fonts/lexend-latin-ext.woff2", "fonts/sourcesans3-latin.woff2", "fonts/sourcesans3-latin-ext.woff2"];
 
 self.addEventListener("install", function (e) {
