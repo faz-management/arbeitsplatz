@@ -342,6 +342,14 @@ var RANG = { haelt: 0, heute: 1 };
 function rang(o) { if (o.fertig) return 3; var r = RANG[o.dring]; return r === undefined ? 2 : r; }
 function sortiert(l) { return l.map(function (o, i) { return [o, i]; }).sort(function (a, b) { return rang(a[0]) - rang(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; }); }
 
+/* Liste von Paaren [Name, Wert], was auch immer vom Server kommt (Text, Liste von Texten, Objekt). Nie werfen: Ein schiefer Punkt darf nicht die ganze Seite ausfallen lassen. */
+function paare(v) {
+  if (v === undefined || v === null || v === "") return [];
+  if (typeof v !== "object") return [["", String(v)]];
+  if (!Array.isArray(v)) return Object.keys(v).map(function (k) { return [k, v[k]]; });
+  return v.filter(function (a) { return a !== undefined && a !== null && a !== ""; }).map(function (a) { return Array.isArray(a) ? (a.length > 1 ? [a[0], a[1]] : ["", a[0]]) : ["", typeof a === "object" ? JSON.stringify(a) : a]; });
+}
+
 /* ---------- Eine Aufgabe als Zeile ---------- */
 function zeile(o) {
   var auf = !!offen[o.id], w = !!warte[o.id];
@@ -360,17 +368,20 @@ function innen(o, w) {
   if (o.hinweis && !o.fertig) h += '<p class="hinweis">' + esc(o.hinweis) + "</p>";
   if (o.beide) h += '<p class="fl2">Das müssen beide erledigen</p><ul class="beide">' + o.beide.map(function (t) { return '<li class="' + (t.ok ? "ok" : "") + '"><i style="background:var(--' + esc(t.f) + ')"></i><span><b>' + esc(t.n) + ":</b> " + esc(t.tut) + '<small>' + (t.ok ? "erledigt um " + esc(t.wann) + " Uhr" + (t.erg ? " · " + esc(t.erg) : "") : "noch offen") + "</small></span></li>"; }).join("") + "</ul>";
   if (o.rueckText) h += '<p class="hinweis" style="white-space:pre-wrap">' + esc(o.rueckText) + "</p>";
-  if (o.angaben && o.angaben.length) h += '<dl class="angaben">' + o.angaben.map(function (a) { return "<dt>" + esc(a[0]) + "</dt><dd>" + esc(a[1]) + "</dd>"; }).join("") + "</dl>";
+  // 30.11.2026: Daten von Claudia vorsichtig lesen. Die Brücke hatte „angaben“ als Text geschickt statt als Liste von Paaren, daran fiel die ganze Seite aus.
+  var ang = paare(o.angaben), vg = paare(o.vorgeschichte);
+  if (ang.length) h += '<dl class="angaben">' + ang.map(function (a) { return "<dt>" + esc(a[0]) + "</dt><dd>" + esc(a[1]) + "</dd>"; }).join("") + "</dl>";
   if (o.verlauf && o.verlauf.length) h += '<ul class="chat">' + o.verlauf.map(function (v) { return '<li class="' + (v.ich ? "ich" : "du") + '"><small>' + esc(v.ich ? "Du" : v.wer) + ", " + esc(v.zeit) + " Uhr" + (v.zu ? " · zu: " + esc(v.zu) : "") + "</small>" + esc(v.text) + "</li>"; }).join("") + "</ul>";
   else if (o.chat) h += '<p class="satz klein">Keine offene Nachricht.</p>';
   if (o.mail) h += '<p class="fl2">Die Mail</p><div class="wortlaut">' + esc(o.mail) + "</div>";
-  if (o.vorgeschichte && o.vorgeschichte.length) h += '<p class="fl2">Vorgeschichte</p><ul class="vg">' + o.vorgeschichte.map(function (v) { return "<li><span>" + esc(v[0]) + "</span>" + esc(v[1]) + "</li>"; }).join("") + "</ul>";
+  if (vg.length) h += '<p class="fl2">Vorgeschichte</p><ul class="vg">' + vg.map(function (v) { return "<li><span>" + esc(v[0]) + "</span>" + esc(v[1]) + "</li>"; }).join("") + "</ul>";
   if (o.text) h += (o.mail ? '<p class="fl2">Vorschlag für die Antwort</p>' : "") + '<div class="wortlaut">' + esc(o.text) + "</div>";
   if (!o.fertig && !w) {
     h += '<div class="knoepfe">';
     var fest = false;
     (o.gesperrt ? [] : (o.aktionen || [])).forEach(function (a, i) {
-      if (a.typ === "wahl") { fest = true; (a.optionen || []).forEach(function (op, j) { h += '<button type="button" class="kn' + (j === 0 ? " haupt" : "") + '" data-p="' + esc(o.id) + '" data-a="' + i + '" data-o="' + j + '">' + esc(op) + "</button>"; }); return; }
+      if (!a || typeof a !== "object") return;
+      if (a.typ === "wahl") { fest = true; (Array.isArray(a.optionen) ? a.optionen : []).forEach(function (op, j) { h += '<button type="button" class="kn' + (j === 0 ? " haupt" : "") + '" data-p="' + esc(o.id) + '" data-a="' + i + '" data-o="' + j + '">' + esc(op) + "</button>"; }); return; }
       if (a.typ === "ok" || a.typ === "nein") fest = true;
       h += '<button type="button" class="kn' + (a.haupt ? " haupt" : "") + '" data-p="' + esc(o.id) + '" data-a="' + i + '">' + esc(a.label || a.typ) + "</button>";
     });
@@ -694,7 +705,7 @@ function claudiaText(o) {
   z.push("Hallo Claudia, hier ist " + (s ? s.name : "") + ". Ich will mit dir über diesen Punkt aus meinem Arbeitsplatz sprechen" + (b && b.titel ? " (Bereich „" + b.titel + "“)" : "") + ":");
   z.push(""); z.push(String(o.titel || ""));
   if (o.unter) z.push(String(o.unter));
-  (o.angaben || []).forEach(function (a) { if (a && a.length > 1 && a[1] !== "" && a[1] != null) z.push(a[0] + ": " + a[1]); });
+  paare(o.angaben).forEach(function (a) { if (a[1] !== "" && a[1] != null) z.push((a[0] ? a[0] + ": " : "") + a[1]); });
   if (o.text) z.push(String(o.text));
   if (o.hinweis) z.push("Hinweis: " + o.hinweis);
   var fuss = [o.stand ? "Stand: " + o.stand : "", o.seit ? "seit " + o.seit : "", o.quelle ? "Quelle: " + o.quelle : ""].filter(Boolean).join(" · "); if (fuss) z.push(fuss);
