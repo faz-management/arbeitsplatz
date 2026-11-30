@@ -5,8 +5,8 @@
    - Mitteilungen aufs Handy: Der Empfang ist vorbereitet (push). Gesendet wird erst, wenn ein Lauf auf dem Server das übernimmt.
    Eigener Speichername „ap-…“: Die Monteur-App löscht beim Update nur „faz-…“, Petris App nur „petri-…“.
    Bei jeder Änderung an app.js: ?v= in index.html hochzählen und hier CACHE und HUELLE mitziehen. */
-var CACHE = "ap-v6", PLAENE = "ap-plaene";
-var HUELLE = ["./", "index.html", "app.js?v=6", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png",
+var CACHE = "ap-v7", PLAENE = "ap-plaene";
+var HUELLE = ["./", "index.html", "app.js?v=7", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png",
   "fonts/lexend-latin.woff2", "fonts/lexend-latin-ext.woff2", "fonts/sourcesans3-latin.woff2", "fonts/sourcesans3-latin-ext.woff2"];
 
 self.addEventListener("install", function (e) {
@@ -41,7 +41,9 @@ self.addEventListener("fetch", function (e) {
   }
   if (url.origin !== self.location.origin) return; // Server (Apps Script) nie anfassen
   if (req.mode === "navigate") {
-    e.respondWith(mitZeitlimit(fetch(req), 4000).then(function (r) {
+    // 30.11.2026: Die Seite selbst immer beim Server nachfragen („no-cache“), nicht aus dem Zwischenspeicher des Browsers nehmen (GitHub Pages lässt ihn 10 Minuten gelten).
+    // Sonst lädt sich die App nach einem Update neu und bekommt noch einmal die alte Seite mit dem alten Zähler.
+    e.respondWith(mitZeitlimit(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }), 4000).then(function (r) {
       if (r && r.ok) { var k = r.clone(); caches.open(CACHE).then(function (c) { c.put("./", k); }); }
       return r;
     }).catch(function () { return caches.match("./").then(function (r) { return r || caches.match("index.html"); }); }));

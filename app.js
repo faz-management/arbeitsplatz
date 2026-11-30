@@ -1299,4 +1299,24 @@ setInterval(function () { if (document.visibilityState === "hidden") return; if 
 document.addEventListener("visibilitychange", function () { if (VORSCHAU || document.visibilityState !== "visible") return; qFlush(); if (Date.now() - geladenUm > 60000) laden(false, true); });
 window.addEventListener("online", function () { if (VORSCHAU) return; netz(true); render(); qFlush(); laden(false, true); });
 window.addEventListener("offline", function () { if (VORSCHAU) return; netz(false); render(); });
-if (!VORSCHAU && "serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(function () {}); } catch (e) {} }
+/* 30.11.2026: Nach einem Update lief im offenen Fenster die alte App weiter, bis man es schloss (um 15:04 Uhr öffnete deshalb noch die alte Fassung einen neuen Chat statt des
+   Generalchats). Jetzt: Mit jedem Nachsehen (alle 5 Minuten) fragt die Seite nach einem neuen Service Worker. Übernimmt ein neuer, lädt sie sich einmal selbst neu, sobald gerade
+   kein Dialog offen ist, niemand tippt, keine Begehung läuft und nichts gesendet wird. Eingaben gehen dabei nicht verloren: Die Warteliste liegt im Gerät. */
+var swReg = null, swNeu = false;
+function swPruefen() { try { if (swReg && swReg.update) swReg.update().catch(function () {}); } catch (e) {} }
+function neuLadenWennRuhig() {
+  if (!swNeu) return;
+  var ae = document.activeElement, tippt = !!(ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT"));
+  if (!$("dlg").hidden || tippt || begAktiv || qBusy || Q.length) return void setTimeout(neuLadenWennRuhig, 20000);
+  if (window.__AP_NEU_LADEN__) return window.__AP_NEU_LADEN__(); // nur im Test
+  location.reload();
+}
+if (!VORSCHAU && "serviceWorker" in navigator) {
+  try {
+    var swHatte = !!navigator.serviceWorker.controller; // beim allerersten Start übernimmt der Service Worker auch: Das ist kein Update
+    navigator.serviceWorker.register("sw.js", { scope: "./" }).then(function (r) { swReg = r; }).catch(function () {});
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (swHatte) { swNeu = true; neuLadenWennRuhig(); } swHatte = true; });
+    setInterval(swPruefen, 300000);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") swPruefen(); });
+  } catch (e) {}
+}
