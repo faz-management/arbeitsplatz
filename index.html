@@ -212,6 +212,8 @@
   .wo td.abw{color:var(--leise);font-style:italic}
   .wo td.leer,.wo td.frei{color:var(--leise)}
   .wo td.neu{box-shadow:inset 0 0 0 2px var(--gut)}
+  .wo td.zrk{cursor:pointer}
+  .wo td.zrk:hover,.wo td.zrk:focus-visible{outline:2px solid var(--akzent);outline-offset:-2px}
   .wo tfoot td{font-size:13.5px;color:var(--leise);font-variant-numeric:tabular-nums}
   .wo tfoot td.gut{color:var(--gut)}
   .wtitel{font:500 13px var(--kopf);letter-spacing:.05em;text-transform:uppercase;color:var(--leise);margin:16px 2px 6px}
@@ -263,6 +265,12 @@
   .wahl.unter{flex-direction:column;align-items:stretch}
   .folgen{margin:0;padding-left:20px}
   .folgen li{margin:3px 0}
+  .zrg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:6px}
+  .zrg button{min-height:46px;border:1px solid var(--linie);border-radius:10px;background:var(--flaeche);padding:4px 2px;font-size:14px;line-height:1.2;text-align:center;color:var(--tinte)}
+  .zrg button b{display:block;font:500 12.5px var(--kopf)}
+  .zrg button[aria-pressed="true"]{background:var(--akzent-hell);border-color:var(--akzent);font-weight:600}
+  .zrg button.heute{box-shadow:inset 0 0 0 2px var(--gut)}
+  .zrg button:disabled{opacity:.4;cursor:default}
   .reihe{display:flex;gap:8px;margin-top:16px}
   .reihe .kn{flex:1;min-height:50px;justify-content:center;font-size:17px}
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom, 0px));z-index:70;background:var(--tinte);color:var(--grund);border-radius:12px;padding:10px 16px;font-size:15.5px;max-width:min(92vw,560px)}
@@ -376,6 +384,6 @@
 <div class="dlg" id="dlg" hidden><div class="box" id="dlgBox" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="fotoInput" accept="image/*" capture="environment" hidden>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

@@ -284,7 +284,7 @@ function nachAntwort(p, r) {
   if (r.dup && p.action === "apBeg" && !r.beg && p.bid) begNachholen(p.bid);
   if (r.ok) {
     if (r.sicht) { sichtDa(sichtOffen.slice()); nimmSicht(r.sicht, false); } // diese Sicht hat der Server nach allen bisher bestätigten Eingaben gerechnet
-    if (r.text) toast(r.text, 5200);
+    if (r.text) toast(r.text, Math.max(5200, Math.min(12000, String(r.text).length * 55))); // 01.12.2026: lange Meldungen (z. B. „Achtung, er steht dort auch noch im Einsatz“) etwas länger zeigen
   } else {
     toast("Nicht geklappt: " + (r.msg || r.error || "unbekannt"), 7000);
     if (p.action === "apBeg" && p.tid) begAbgelehnt[p.bid + "#" + p.tid] = r.msg || r.error || "abgelehnt";
@@ -418,14 +418,20 @@ function tageBlock(b) {
   }).join("");
 }
 function wochen(w) {
+  // Florin 01.12.2026: Wer mehrere Tage nicht da ist oder woanders eingeplant wird, trägt man hier ein (Fenster „Nicht da oder einplanen“). Den Knopf und die
+  // antippbaren Zellen gibt es nur, wenn der Server die Tage dafür schickt (planung.zr, ab Server-Datei vom 01.12.2026).
+  var s0 = sichten[wer], zrDa = !!(s0 && s0.planung && s0.planung.zr && Array.isArray(s0.planung.zr.wochen));
   var h = "<h2>" + esc(w.titel) + '</h2><p class="satz klein">' + esc(w.satz || "") + "</p>";
+  if (zrDa) h += '<div class="knoepfe"><button type="button" class="kn" data-zr="">Nicht da oder einplanen</button></div><p class="satz klein">Für mehrere Tage: frei, krank, Urlaub oder bei einer Baustelle. Du kannst auch in der Tabelle auf einen Namen oder einen Tag tippen.</p>';
   w.wochen.forEach(function (wk) {
     h += '<p class="wtitel">' + esc(wk.titel) + '</p><div class="tabwrap"><table class="wo"><thead><tr><th>Monteur</th>' + wk.tage.map(function (t) { return '<th' + (t.we ? ' class="we"' : "") + "><b>" + esc(t.wt) + "</b>" + esc(t.d) + "</th>"; }).join("") + "</tr></thead><tbody>";
     wk.zeilen.forEach(function (r) {
-      h += '<tr><td><i style="background:var(--' + esc(r.f) + ')"></i> ' + esc(r.v) + "</td>" + r.z.map(function (c, i) {
-        var kl = [c.e, wk.tage[i].we ? "we" : "", c.neu ? "neu" : ""].filter(Boolean).join(" ");
+      var zn = zrDa ? ' class="zrk" data-zr="' + esc(r.v) + '" role="button" tabindex="0" title="Nicht da oder einplanen: ' + esc(r.v) + '"' : "";
+      h += "<tr><td" + zn + '><i style="background:var(--' + esc(r.f) + ')"></i> ' + esc(r.v) + "</td>" + r.z.map(function (c, i) {
+        var tg = wk.tage[i] || {}, kl = [c.e, tg.we ? "we" : "", c.neu ? "neu" : "", zrDa && !tg.we && tg.k ? "zrk" : ""].filter(Boolean).join(" ");
         var tx = c.e === "leer" ? "–" : (c.e === "frei" ? "" : c.t);
-        return '<td class="' + kl + '">' + esc(tx) + "</td>";
+        var zt = zrDa && !tg.we && tg.k ? ' data-zr="' + esc(r.v) + '" data-zt="' + esc(tg.k) + '" role="button" tabindex="0"' : "";
+        return '<td class="' + kl + '"' + zt + ">" + esc(tx) + "</td>";
       }).join("") + "</tr>";
     });
     h += '</tbody><tfoot><tr><td>startklar</td>' + wk.fuss.map(function (f, i) { return '<td class="' + (wk.tage[i].we ? "we " : "") + (f.gut ? "gut" : "") + '">' + esc(f.t) + "</td>"; }).join("") + "</tr></tfoot></table></div>";
@@ -591,7 +597,7 @@ function schublade(an) { $("schleier").hidden = !an; var c = $("app").className.
 
 /* ---------- Knöpfe ---------- */
 document.addEventListener("click", function (ev) {
-  var t = ev.target.closest ? ev.target.closest("[data-z],[data-b],[data-w],[data-a],[data-mic],[data-wu],[data-pin],[data-bz],[data-bc],[data-bk],[data-netz],[data-st],[data-uz],[data-ua],[data-nf],[data-g],[data-pl],[data-zm],[data-planfl]") : null; if (!t) return;
+  var t = ev.target.closest ? ev.target.closest("[data-z],[data-b],[data-w],[data-a],[data-mic],[data-wu],[data-pin],[data-bz],[data-bc],[data-bk],[data-netz],[data-st],[data-uz],[data-ua],[data-nf],[data-g],[data-pl],[data-zm],[data-planfl],[data-zr]") : null; if (!t) return;
   // Am iPhone bleibt die Schreibmarke im Feld, wenn man einen Knopf antippt: erst das Feld verlassen, dann zeichnet die App wieder neu
   var feldAktiv = document.activeElement; if (feldAktiv && feldAktiv !== t && feldAktiv.hasAttribute && feldAktiv.hasAttribute("data-bf")) { try { feldAktiv.blur(); } catch (e) {} }
   if (t.hasAttribute("data-mic")) { schublade(false); return sprechen(); }
@@ -607,6 +613,7 @@ document.addEventListener("click", function (ev) {
   if (t.hasAttribute("data-uz")) return sende({ action: "apZeit", was: "urlaubZurueck", id: t.getAttribute("data-uz") });
   if (t.hasAttribute("data-ua")) return urlaubDialog();
   if (t.hasAttribute("data-nf")) return frageDialog();
+  if (t.hasAttribute("data-zr")) return zeitraum(t.getAttribute("data-zr"), "", t.getAttribute("data-zt") || "", "");
   if (t.hasAttribute("data-pl")) { begPlan = t.getAttribute("data-pl"); begZoom = 1; return render(); }
   if (t.hasAttribute("data-zm")) return planZoom(t.getAttribute("data-zm") === "+" ? begZoom * 1.6 : begZoom / 1.6);
   if (t.hasAttribute("data-pin") || t.hasAttribute("data-bz")) {
@@ -670,6 +677,7 @@ function knopf(o, a, opt) {
     }, null, false);
   }
   if (x.typ === "einplanen") return einplanen(o, x, i);
+  if (x.typ === "zeitraum") return zeitraum(x.mon || "", x.zr || "", x.tag || "", o.id);
   if (x.typ === "nachricht") return eingabe("Nachricht an " + o.titel, "Sie ploppt bei " + o.titel + " auf.", "", function (t) { tun({ id: o.id, was: "nachricht", text: t }); }, "Senden");
   if (x.typ === "begehung") return begStart(x.bid);
 }
@@ -858,6 +866,85 @@ function einplanen(o, x, i) {
   }
   dlg(""); zeichne();
 }
+/* ---------- Nicht da oder einplanen, von … bis … (Florin 01.12.2026) ----------
+   Florin 01.12.2026: „Ich möchte in meinem Arbeitsplatz jetzt bei Flavius eintippen, dass er jetzt diese ganze Woche nicht in der Arbeit ist.“ Beispiel dazu: Ovidiu ab heute
+   mit Bogdi bei Pro7. Ein Fenster für beides: wer, nicht da (frei, krank, Urlaub) oder einplanen bei einer Baustelle, erster und letzter Tag. Die Regeln (welche Tage, Titel,
+   Farbe, nichts doppelt) stehen im Server (apZeitraum_), die App zeigt nur, was er schickt (planung.zr). Das Feld für den Monteur heißt „mon“: „v“ trägt die Version der App. */
+function zeitraum(mon, art, tag, pid) {
+  var s = sichten[wer], pl = (s && s.planung) || {}, zr = pl.zr;
+  if (!zr || !Array.isArray(zr.wochen) || !zr.wochen.length) return toast("Dafür braucht die App den neuen Stand vom Server. Bitte die App einmal schließen und neu öffnen.", 6000);
+  var leute = Array.isArray(pl.leute) ? pl.leute : [], gr = Array.isArray(zr.gruende) && zr.gruende.length ? zr.gruende : ["Frei", "Krank", "Urlaub"], orte = Array.isArray(zr.orte) ? zr.orte : [];
+  var alle = []; zr.wochen.forEach(function (w) { (Array.isArray(w) ? w : []).forEach(function (t) { if (t && t.k) alle.push(t); }); });
+  var st = { mon: "", art: art === "ein" ? "ein" : "abw", grund: String(gr[0]), wo: "", mit: {}, von: "", bis: "" };
+  if (mon && leute.some(function (m) { return m.v === mon; })) st.mon = mon;
+  if (tag && alle.some(function (t) { return t.k === tag && !t.ft; })) { st.von = tag; st.bis = tag; }
+  function waehlbar(t) { return !t.ft && !(st.art === "ein" && t.alt); } // einplanen geht ab heute, „nicht da“ auch rückwirkend bis Montag
+  function tagText(k) { return (alle.filter(function (t) { return t.k === k; })[0] || {}).t || k; }
+  function tage() { return alle.filter(function (t) { return st.von && t.k >= st.von && t.k <= st.bis && !t.ft; }); }
+  function person() { return leute.filter(function (m) { return m.v === st.mon; })[0] || null; }
+  function bereit() { return !!(st.mon && tage().length && (st.art === "abw" ? st.grund : st.wo.trim())); }
+  function folgen() {
+    var nt = tage(), sache = st.art === "abw" ? st.grund : (st.wo.trim() || "…"), m = person(), h = "";
+    if (!st.mon) return '<p class="dl">Bitte zuerst wählen, um wen es geht.</p>';
+    if (!nt.length) return '<p class="dl">Bitte den ersten und den letzten Tag antippen.</p>';
+    var mit = Object.keys(st.mit).filter(function (x) { return st.mit[x] && x !== st.mon; });
+    h += '<ul class="folgen"><li>Termin im FAZ-Kalender: „' + esc(st.mon + " / " + sache) + "“, " + esc(st.von === st.bis ? tagText(st.von) : tagText(st.von) + " bis " + tagText(st.bis)) +
+         (nt.length > 1 ? " (" + nt.length + " Arbeitstage)" : "") + "</li><li>Samstag, Sonntag und Feiertage bleiben frei.</li>" +
+         (st.art === "ein" && mit.length ? "<li>Im Termin steht: mit " + esc(mit.join(", ")) + "</li>" : "") +
+         (st.art === "ein" ? "<li>Fieldwire bleibt, wie es ist. Ob er dort seine Schotts sieht (Tickets, Trupp-Konto), prüft die App ab dem nächsten Arbeitstag. Für heute bitte selbst nachsehen.</li>" : "") + // Gegenlesen 01.12.2026, Fund 4
+         "<li>Steht derselbe Eintrag an einem Tag schon da, kommt kein zweiter dazu. Gelöscht wird nichts.</li></ul>";
+    var schon = m && m.wo ? nt.filter(function (t) { return m.wo[t.k] && m.wo[t.k] !== "kein Termin"; }).map(function (t) { return t.t + " " + m.wo[t.k]; }) : [];
+    if (schon.length) h += '<p class="hinweis" style="margin-top:10px">' + esc(st.mon) + " steht an diesen Tagen schon im Kalender: " + esc(schon.slice(0, 5).join(", ") + (schon.length > 5 ? " und an " + (schon.length - 5) + (schon.length === 6 ? " weiteren Tag" : " weiteren Tagen") : "")) + ". Der alte Eintrag bleibt stehen" + (st.art === "abw" ? ", bitte danach umplanen." : ".") + "</p>";
+    return h;
+  }
+  function knopfJa() { var j = $("dJa"); if (j) j.disabled = !bereit(); var f = $("zFolgen"); if (f) f.innerHTML = folgen(); }
+  function zeichne() {
+    if (st.von && !alle.some(function (t) { return t.k === st.von && waehlbar(t); })) { st.von = ""; st.bis = ""; } // nach dem Wechsel auf „einplanen“ kein Tag vor heute
+    var h = "<h3>Nicht da oder einplanen</h3><p class=\"dl\">Für einen oder mehrere Tage. Es kommt gleich in den FAZ-Kalender, die Monteur-App liest es von dort.</p>";
+    h += '<div class="fl">Wer</div><div class="wahl">' + leute.map(function (m) { return '<button type="button" data-zw="' + esc(m.v) + '" aria-pressed="' + (m.v === st.mon) + '"><i style="background:var(--' + esc(m.f || "grafit") + ')"></i>' + esc(m.v) + "</button>"; }).join("") + "</div>";
+    h += '<div class="fl">Was</div><div class="wahl"><button type="button" data-za="abw" aria-pressed="' + (st.art === "abw") + '">Nicht da</button><button type="button" data-za="ein" aria-pressed="' + (st.art === "ein") + '">Einplanen bei …</button></div>';
+    if (st.art === "abw") h += '<div class="fl">Grund</div><div class="wahl">' + gr.map(function (g) { return '<button type="button" data-zg="' + esc(g) + '" aria-pressed="' + (g === st.grund) + '">' + esc(g) + "</button>"; }).join("") + "</div>";
+    else {
+      h += '<div class="fl">Wo</div>' + (orte.length ? '<div class="wahl">' + orte.map(function (o, i) { return '<button type="button" data-zo="' + i + '" aria-pressed="' + (o.t === st.wo) + '" title="' + esc(o.t) + '">' + esc(o.k || o.t) + "</button>"; }).join("") + "</div>" : "") +
+           '<input class="wort" id="zWo" style="margin-top:8px" autocomplete="off" aria-label="Baustelle" placeholder="' + (orte.length ? "oder selbst eintippen" : "Baustelle eintippen, mit Antragsnummer") + '">';
+      var andere = leute.filter(function (m) { return m.v !== st.mon; });
+      if (andere.length) h += '<div class="fl">Zusammen mit (freiwillig)</div><div class="wahl">' + andere.map(function (m) { var wo = st.von && m.wo && m.wo[st.von]; if (wo === "kein Termin") wo = ""; return '<button type="button" data-zk="' + esc(m.v) + '" aria-pressed="' + !!st.mit[m.v] + '"><i style="background:var(--' + esc(m.f || "grafit") + ')"></i>' + esc(m.v) + (wo ? " <small>" + esc(wo) + "</small>" : "") + "</button>"; }).join("") + "</div>";
+    }
+    h += '<div class="fl">Von … bis …</div><p class="dl">Ersten und letzten Tag antippen. Ein Tipp in die Auswahl fängt neu an.</p>';
+    zr.wochen.forEach(function (w) {
+      h += '<div class="zrg">' + (Array.isArray(w) ? w : []).map(function (t) {
+        var an = st.von && t.k >= st.von && t.k <= st.bis && !t.ft, lbl = String(t.t || ""), wt = lbl.slice(0, 2), dt = lbl.slice(3);
+        return '<button type="button" data-zd="' + esc(t.k) + '" aria-pressed="' + !!an + '"' + (waehlbar(t) ? "" : " disabled") + (t.k === zr.heute ? ' class="heute"' : "") + "><b>" + esc(wt) + "</b>" + esc(t.ft ? "Feiertag" : dt) + "</button>";
+      }).join("") + "</div>";
+    });
+    h += '<div class="fl">Das passiert bei „Ja, eintragen“</div><div id="zFolgen">' + folgen() + "</div>" +
+         '<div class="reihe"><button type="button" class="kn" id="dNein">Abbrechen</button><button type="button" class="kn haupt" id="dJa"' + (bereit() ? "" : " disabled") + ">Ja, eintragen</button></div>";
+    var box = $("dlgBox"), oben = box.scrollTop; box.innerHTML = h; box.scrollTop = oben;
+    var wo = $("zWo"); if (wo) { wo.value = orte.some(function (o) { return o.t === st.wo; }) ? "" : st.wo; wo.oninput = function () { st.wo = wo.value; Array.prototype.forEach.call(box.querySelectorAll("[data-zo]"), function (b) { b.setAttribute("aria-pressed", "false"); }); knopfJa(); }; }
+    $("dNein").onclick = zu;
+    $("dJa").onclick = function () {
+      if (!bereit()) return;
+      var body = { id: (pid && st.mon === mon) ? pid : "Z-" + st.mon, was: "zeitraum", zr: st.art, mon: st.mon, von: st.von, bis: st.bis };
+      if (st.art === "abw") body.grund = st.grund; else { body.wo = st.wo.trim(); body.mit = Object.keys(st.mit).filter(function (x) { return st.mit[x] && x !== st.mon; }); }
+      zu(); tun(body);
+    };
+    function je(sel, fn) { Array.prototype.forEach.call(box.querySelectorAll(sel), function (b) { b.onclick = function () { fn(b); zeichne(); }; }); }
+    je("[data-zw]", function (b) { st.mon = b.getAttribute("data-zw"); delete st.mit[st.mon]; }); // nicht „data-zm“: das ist der Zoom im Plan der Begehung (Klick-Weiche oben)
+    je("[data-za]", function (b) { st.art = b.getAttribute("data-za"); });
+    je("[data-zg]", function (b) { st.grund = b.getAttribute("data-zg"); });
+    je("[data-zo]", function (b) { var o = orte[Number(b.getAttribute("data-zo"))]; if (o) st.wo = String(o.t); });
+    je("[data-zk]", function (b) { var n = b.getAttribute("data-zk"); if (st.mit[n]) delete st.mit[n]; else st.mit[n] = 1; });
+    // Ein Tipp vor oder hinter der Auswahl verlängert sie bis dorthin, ein Tipp in die Auswahl fängt mit diesem Tag neu an.
+    // So geht „Mittwoch steht schon, Montag und Freitag antippen“ ohne Umweg (Flavius, Mo bis Fr).
+    je("[data-zd]", function (b) { var k = b.getAttribute("data-zd"); if (!st.von) { st.von = k; st.bis = k; } else if (k < st.von) st.von = k; else if (k > st.bis) st.bis = k; else { st.von = k; st.bis = k; } });
+  }
+  dlg(""); zeichne();
+}
+/* Die antippbaren Zellen der Tabelle („Nicht da oder einplanen“) gehen auch mit der Tastatur: Enter oder Leertaste. */
+document.addEventListener("keydown", function (e) {
+  if ((e.key !== "Enter" && e.key !== " ") || !e.target || !e.target.hasAttribute || !e.target.hasAttribute("data-zr") || e.target.tagName !== "TD") return;
+  e.preventDefault(); e.target.click();
+});
 
 /* ---------- Dieses Gerät: Home-Bildschirm koppeln, Mitteilungen, wartende Eingaben ---------- */
 function geraetKnopf(was) {
