@@ -650,6 +650,9 @@ function knopf(o, a, opt) {
   if (x.typ === "wahl") {
     var op = (x.optionen || [])[Number(opt)], wort = x.tippen && x.tippen[Number(opt)];
     if (wort) return tippen(op, (x.folgen && x.folgen[Number(opt)] ? x.folgen[Number(opt)] + "\n\n" : "") + "Das lässt sich nicht zurückholen. Tippe zur Sicherheit: " + wort, wort, function (getippt) { tun({ id: o.id, was: "antwort", i: i, o: Number(opt), text: op, fh: o.fh, wort: getippt }); });
+    // Florin 30.11.2026 („Ja, so umbauen“): Eine Antwort geht ohne zweites Ja raus. Zurücknehmen geht, solange Claudia sie noch nicht geholt hat.
+    // Die Sicherheitsfrage bleibt nur, wo die Antwort Folgen hat, die hier beschrieben sind (x.folgen), und beim Eintippen oben.
+    if (!(x.folgen && x.folgen[Number(opt)])) { tun({ id: o.id, was: "antwort", i: i, o: Number(opt), text: op, fh: o.fh }); return toast("Gesendet: „" + op + "“", 4000); }
     return frage(x.frage || "Antwort senden?", op + (x.folgen && x.folgen[Number(opt)] ? "\n\n" + x.folgen[Number(opt)] : ""), "Ja, los", function () { tun({ id: o.id, was: "antwort", i: i, o: Number(opt), text: op, fh: o.fh }); });
   }
   if (x.typ === "antwort") return eingabe(x.titel || "Antwort an Claudia", o.titel, "", function (t) { tun({ id: o.id, was: "antwort", i: i, text: t }); });
@@ -659,12 +662,12 @@ function knopf(o, a, opt) {
   if (x.typ === "wa") {
     return eingabe("WhatsApp an " + (x.an || ""), "Text prüfen, dann „Ja, los“. WhatsApp geht mit dem Text auf, du tippst dort auf Senden.", x.text || "", function (t) {
       oeffnen("https://wa.me/" + String(x.nr || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(t), "wa"); gesendetFragen(o, i, t, "WhatsApp");
-    });
+    }, null, false);
   }
   if (x.typ === "mail") {
     return eingabe("Mail an " + (x.an || ""), (x.betreff ? "Betreff: " + x.betreff + "\n" : "") + "Text prüfen, dann „Ja, los“. Dein Mail-Programm geht auf, du tippst dort auf Senden.", x.text || "", function (t) {
       oeffnen("mailto:" + encodeURIComponent(x.adresse || "") + "?subject=" + encodeURIComponent(x.betreff || "") + "&body=" + encodeURIComponent(t), "mail"); gesendetFragen(o, i, t, "Mail");
-    });
+    }, null, false);
   }
   if (x.typ === "einplanen") return einplanen(o, x, i);
   if (x.typ === "nachricht") return eingabe("Nachricht an " + o.titel, "Sie ploppt bei " + o.titel + " auf.", "", function (t) { tun({ id: o.id, was: "nachricht", text: t }); }, "Senden");
@@ -708,14 +711,22 @@ function generalchats() { // null: nicht der Chef
   var s = sichten[wer], c = s && s.rolle === "chef" && s.claudia; if (!c) return null;
   return (Array.isArray(c.chats) ? c.chats : []).filter(function (x) { return x && /^local_[0-9a-f-]{36}$/.test(String(x.id || "")); });
 }
-function generalchatAuf(chat, t) {
-  var url = "claude://code/continue?session=" + encodeURIComponent(chat.id);
-  var auf = function () {
-    if (window.__AP_OEFFNEN__) return window.__AP_OEFFNEN__(url, "claude");
-    location.href = url; // eigenes Protokoll: Die Seite bleibt stehen
-    toast(t ? "Der Generalchat öffnet sich. Der Punkt ist kopiert: dort mit Strg+V einfügen und Enter drücken." : "Der Generalchat öffnet sich.", 8000);
+/* Florin 30.11.2026, 17:13 Uhr: „Draufgedrückt und nichts des passiert“. Die Adresse kam an (Protokoll der Claude-App), aber der Generalchat war schon offen, also änderte sich nichts,
+   und der Hinweis stand nur 8 Sekunden unten. Den Text legt die Claude-App bei einem vorhandenen Chat nicht ins Eingabefeld (Programmtext der App 6.28899.6 am 01.12.2026 gelesen:
+   „/continue“ gibt nur die Chat-ID weiter, „q“ gilt nur für einen neuen Chat). Deshalb jetzt ein Fenster, das stehen bleibt, mit dem zweiten Weg über Claudias Lauf. */
+function generalchatAuf(chat, t, o) {
+  var url = "claude://code/continue?session=" + encodeURIComponent(chat.id), kopiert = false;
+  var hinweis = function () {
+    dlg("<h3>Der Generalchat ist offen</h3>" + '<div class="gross">' + (t ? (kopiert ? "Dein Punkt ist kopiert. In der Claude-App unten ins Eingabefeld klicken, dann Strg+V und Enter." : "Der Punkt ließ sich nicht kopieren. Schick ihn lieber über Claudias Lauf.") : "Die Claude-App zeigt jetzt den Generalchat. Schreib dort einfach los.") +
+      "\n\nSiehst du die Claude-App nicht, schau unten in der Taskleiste nach.</div>" +
+      '<div class="reihe">' + (t ? '<button type="button" class="kn" id="dLauf">Lieber über Claudias Lauf schicken</button>' : "") + '<button type="button" class="kn haupt" id="dJa">Verstanden</button></div>');
+    $("dJa").onclick = zu; if ($("dLauf")) $("dLauf").onclick = function () { zu(); ueberServer(o || null); };
   };
-  if (t && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(auf, auf); else auf();
+  var auf = function () {
+    if (window.__AP_OEFFNEN__) window.__AP_OEFFNEN__(url, "claude"); else location.href = url; // eigenes Protokoll: Die Seite bleibt stehen
+    hinweis();
+  };
+  if (t && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { kopiert = true; auf(); }, auf); else auf();
 }
 /* Der Generalchat ist an jedem Rechner ein anderer, und die Seite weiß nicht, an welchem Rechner sie läuft. Deshalb fragt sie je Gerät einmal und merkt sich die Antwort.
    „Anderes Gerät“ heißt: Hier läuft kein eingetragener Generalchat, also über den Server. Kommt ein Rechner dazu oder fällt einer weg, fragt sie neu. */
@@ -757,7 +768,7 @@ function zuClaudia(o) {
   var t = claudiaText(o), auf = function () { claudeAuf(t); };
   if (window.__AP_SPRECHEN__) return window.__AP_SPRECHEN__(t);
   var gc = generalchats();
-  if (gc !== null) { if (HANDY || !gc.length) return ueberServer(o); return rechnerWahl(gc, function (c) { generalchatAuf(c, t); }, function () { ueberServer(o); }); }
+  if (gc !== null) { if (HANDY || !gc.length) return ueberServer(o); return rechnerWahl(gc, function (c) { generalchatAuf(c, t, o); }, function () { ueberServer(o); }); }
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(auf, auf); else auf();
 }
 
@@ -807,11 +818,21 @@ function gesendetFragen(o, i, t, womit) {
     frage("Gesendet?", "Hast du die " + (womit === "WhatsApp" ? "WhatsApp" : "Mail") + " abgeschickt?\n\n" + o.titel, "Ja, gesendet", function () { tun({ id: o.id, was: "raus", i: i, text: t }); }, "Noch nicht");
   }, window.__AP_VORSCHAU__ ? 1600 : 400);
 }
-function eingabe(titel, hinweis, wert, fn, ja) {
+/* Patis Wunsch, Florin 30.11.2026 („Ja, so umbauen“): Eine Antwort geht mit Enter direkt raus, ohne zweites Ja. Umschalt+Enter macht eine neue Zeile.
+   Nicht bei WhatsApp und Mail (enter === false): Dort steht ein fertiger Text zum Prüfen und Ändern, Enter soll da eine neue Zeile bleiben. */
+var ENTER_HINWEIS = '<p class="dl enterh">Enter sendet. Umschalt+Enter macht eine neue Zeile.</p>';
+function enterSendet(ta, knopf) {
+  ta.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault(); knopf.click();
+  });
+}
+function eingabe(titel, hinweis, wert, fn, ja, enter) {
   dlg("<h3>" + esc(titel) + "</h3>" + (hinweis ? '<p class="dl">' + esc(hinweis) + "</p>" : "") +
-      '<textarea id="dTxt" aria-label="' + esc(titel) + '"></textarea><div class="reihe"><button type="button" class="kn" id="dNein">Abbrechen</button><button type="button" class="kn haupt" id="dJa">' + esc(ja || "Ja, los") + "</button></div>");
+      '<textarea id="dTxt" aria-label="' + esc(titel) + '"></textarea>' + (enter === false ? "" : ENTER_HINWEIS) + '<div class="reihe"><button type="button" class="kn" id="dNein">Abbrechen</button><button type="button" class="kn haupt" id="dJa">' + esc(ja || "Ja, los") + "</button></div>");
   var ta = $("dTxt"); ta.value = wert || ""; if (!wert) setTimeout(function () { ta.focus(); }, 50);
   $("dNein").onclick = zu; $("dJa").onclick = function () { var v = ta.value.trim(); if (!v) { ta.focus(); return; } zu(); fn(v); };
+  if (enter !== false) enterSendet(ta, $("dJa"));
 }
 function einplanen(o, x, i) {
   var s = sichten[wer], pl = (s && s.planung) || { tage: [], leute: [] };
@@ -932,11 +953,12 @@ function frageDialog(an, zuTitel, zuId) {
   function zeichne() {
     $("dlgBox").innerHTML = "<h3>Nachricht schreiben</h3>" + (zuTitel ? '<p class="dl">Zu: ' + esc(zuTitel) + "</p>" : '<p class="dl">Sie ploppt bei der Person auf, die Antwort bei dir. Alles steht danach unter „Nachrichten“.</p>') +
       '<div class="fl">An</div><div class="wahl">' + leute.map(function (m) { return '<button type="button" data-fa="' + esc(m.k) + '" aria-pressed="' + (m.k === ziel) + '"><i style="background:var(--' + esc(m.f) + ')"></i>' + esc(m.n) + "</button>"; }).join("") + "</div>" +
-      '<div class="fl">Deine Nachricht</div><textarea id="dTxt" aria-label="Deine Nachricht" style="min-height:120px"></textarea>' +
+      '<div class="fl">Deine Nachricht</div><textarea id="dTxt" aria-label="Deine Nachricht" style="min-height:120px"></textarea>' + ENTER_HINWEIS +
       '<div class="reihe"><button type="button" class="kn" id="dNein">Abbrechen</button><button type="button" class="kn haupt" id="dJa">Senden</button></div>';
     var ta = $("dTxt"); ta.value = text; ta.oninput = function () { text = ta.value; };
     $("dNein").onclick = zu;
     $("dJa").onclick = function () { var v = ta.value.trim(); if (!v) { ta.focus(); return; } zu(); sende({ action: "apFrage", an: ziel, text: v, zu: zuTitel || "", zuId: zuId || "" }); };
+    enterSendet(ta, $("dJa"));
     Array.prototype.forEach.call($("dlgBox").querySelectorAll("[data-fa]"), function (b) { b.onclick = function () { ziel = b.getAttribute("data-fa"); zeichne(); }; });
   }
   dlg(""); zeichne(); setTimeout(function () { var ta = $("dTxt"); if (ta) ta.focus(); }, 50);
